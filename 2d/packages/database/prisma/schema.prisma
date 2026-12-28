@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  MOD
+  ADMIN
+  SUPERADMIN
+}
+
+enum JobClass {
+  THAI_MARTIAL_ARTS
+  NECROMANCER_OCCULT
+  WILD_HUNTER
+  SPIRIT_SUMMONER
+  LEK_LAI_WARLORD
+  ARCANE_ENGINEER
+  MYSTIC_MINSTREL
+  AYUTTHAYA_SHADOW
+}
+
+enum BanType {
+  TEMPORARY
+  PERMANENT
+  IP_BAN
+}
+
+model User {
+  id           String    @id @default(cuid())
+  username     String    @unique
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  lastIp       String?
+  isMuted      Boolean   @default(false)
+  muteUntil    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions      Session[]
+  bans          Ban[]
+  characters    Character[]
+  reportsFiled  Report[]    @relation("Reporter")
+  reportsTarget Report[]    @relation("TargetUser")
+  auditLogs     AuditLog[]  @relation("AdminActor")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  refreshToken String   @unique
+  ipAddress    String
+  userAgent    String?
+  isActive     Boolean  @default(true)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+}
+
+model Ban {
+  id        String    @id @default(cuid())
+  userId    String?
+  ipAddress String?
+  type      BanType
+  reason    String
+  issuedBy  String
+  expiresAt DateTime?
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([ipAddress, isActive])
+}
+
+model Character {
+  id         String   @id @default(cuid())
+  userId     String
+  name       String   @unique
+  jobClass   JobClass
+  subStyle   String?
+  level      Int      @default(1)
+  exp        BigInt   @default(0)
+  rankTier   Int      @default(1)
+  rebirths   Int      @default(0)
+  gold       BigInt   @default(0)
+  regionId   String   @default("old_market")
+  posX       Float    @default(100)
+  posY       Float    @default(400)
+
+  statStr    Int @default(5)
+  statAgi    Int @default(5)
+  statInt    Int @default(5)
+  statVit    Int @default(5)
+  statLuk    Int @default(5)
+  statSpirit Int @default(5)
+  statPoints Int @default(0)
+
+  preceptsLevel  Int @default(5)
+  khongKuenGauge Int @default(0)
+
+  gachaTotalPulls Int @default(0)
+  gachaPityCount  Int @default(0)
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inventory Inventory[]
+  sakYants  SakYant[]
+  gachaLogs GachaLog[]
+  tradesOut TradeLog[]  @relation("TradeSender")
+  tradesIn  TradeLog[]  @relation("TradeReceiver")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Inventory {
+  id          String  @id @default(cuid())
+  characterId String
+  itemId      String
+  quantity    Int     @default(1)
+  enhancement Int     @default(0)
+  reforgeData Json?
+  isEquipped  Boolean @default(false)
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId])
+}
+
+model SakYant {
+  id          String @id @default(cuid())
+  characterId String
+  slot        Int
+  yantId      String
+  inkTier     Int
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, slot])
+}
+
+model TradeLog {
+  id            String   @id @default(cuid())
+  senderId      String
+  receiverId    String
+  senderGold    BigInt   @default(0)
+  receiverGold  BigInt   @default(0)
+  senderItems   Json
+  receiverItems Json
+  status        String
+  createdAt     DateTime @default(now())
+
+  sender   Character @relation("TradeSender", fields: [senderId], references: [id])
+  receiver Character @relation("TradeReceiver", fields: [receiverId], references: [id])
+}
+
+model GachaLog {
+  id          String   @id @default(cuid())
+  characterId String
+  bannerId    String
+  itemId      String
+  rarity      Int
+  pityAtPull  Int
+  createdAt   DateTime @default(now())
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  reporterId  String
+  targetId    String
+  category    String
+  description String
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+
+  reporter User @relation("Reporter", fields: [reporterId], references: [id])
+  target   User @relation("TargetUser", fields: [targetId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  targetType String
+  targetId   String?
+  oldValue   Json?
+  newValue   Json?
+  reason     String
+  ipAddress  String
+  createdAt  DateTime @default(now())
+
+  actor User @relation("AdminActor", fields: [actorId], references: [id])
+
+  @@index([actorId, createdAt])
+}

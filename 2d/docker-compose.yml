@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: phopsuwan-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: phopsuwan
+      POSTGRES_PASSWORD: phopsuwan_secret
+      POSTGRES_DB: phopsuwan
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phopsuwan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: phopsuwan-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    container_name: phopsuwan-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://phopsuwan:phopsuwan_secret@postgres:5432/phopsuwan?schema=public
+      REDIS_URL: redis://redis:6379
+      PORT: 4000
+      JWT_ACCESS_SECRET: production-change-me-access
+      JWT_REFRESH_SECRET: production-change-me-refresh
+      CLIENT_URL: http://localhost:8080
+      NODE_ENV: production
+    ports:
+      - "4000:4000"
+
+  client:
+    build:
+      context: .
+      dockerfile: apps/client/Dockerfile
+    container_name: phopsuwan-client
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:
+  redisdata:
